@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>Rename The World · 데모</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://unpkg.com/maplibre-gl@3.6.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #map { position: absolute; top: 60px; bottom: 0; width: 100%; }
+    .toolbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 60px;
+      display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+      background: rgba(255,255,255,0.95); border-bottom: 1px solid #ddd; z-index: 10;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Noto Sans KR, sans-serif;
+    }
+    .badge { font-size: 12px; background: #f3f4f6; padding: 4px 8px; border-radius: 999px; }
+    .disclaimer {
+      position: fixed; right: 12px; bottom: 12px; background: rgba(255,255,255,0.9);
+      padding: 8px 12px; border-radius: 8px; font-size: 12px; border: 1px solid #eee; max-width: 320px;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <strong>Rename The World · 데모</strong>
+    <label><input type="checkbox" id="toggle-alias" checked> 별칭 보기</label>
+    <label><input type="checkbox" id="toggle-hide-base-labels"> 기본 라벨 숨기기</label>
+    <span class="badge">사이트 내 별칭 스폰서십 — 현실 지명/소유권 아님</span>
+  </div>
+  <div id="map"></div>
+  <div class="disclaimer">
+    지도 출처: © OpenStreetMap contributors · 이 사이트의 별칭은 사이트 내부 표시이며 현실 지명/영토와 무관합니다.
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@3.6.1/dist/maplibre-gl.js"></script>
+  <script>
+    // 1) MapTiler에서 발급받은 키로 교체하세요.
+    const MAPTILER_KEY = 'vtkml2rdTI54QRBdRMhI';
+
+    // 2) 별칭(스폰서 라벨) 데이터 예시 — 좌표만 바꾸면 바로 반영됩니다.
+    const aliasGeojson = {
+      "type": "FeatureCollection",
+      "features": [
+        { "type":"Feature", "geometry":{"type":"Point","coordinates":[126.9780,37.5665]}, "properties":{"alias":"내 서울"} },
+        { "type":"Feature", "geometry":{"type":"Point","coordinates":[-74.0060,40.7128]}, "properties":{"alias":"우리의 뉴욕"} }
+      ]
+    };
+
+    // 3) 지도 생성
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: `https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_KEY}`,
+      center: [0, 20], zoom: 2
+    });
+
+    // 기본 라벨 폰트를 스타일에서 가져와 별칭 레이어에도 쓰기
+    function getSymbolFonts() {
+      const layers = map.getStyle().layers;
+      for (const layer of layers) {
+        if (layer.type === 'symbol') {
+          try {
+            const f = map.getLayoutProperty(layer.id, 'text-font');
+            if (f) return f;
+          } catch (e) {}
+        }
+      }
+      return ['Noto Sans Regular']; // fallback
+    }
+
+    // 기본 라벨(베이스맵) 숨기기/보이기
+    function toggleBaseLabels(hide) {
+      const layers = map.getStyle().layers;
+      for (const layer of layers) {
+        if (layer.type === 'symbol' && layer.id !== 'alias-labels') {
+          map.setLayoutProperty(layer.id, 'visibility', hide ? 'none' : 'visible');
+        }
+      }
+    }
+
+    map.on('load', () => {
+      const fonts = getSymbolFonts();
+
+      // 별칭 데이터 소스 + 레이어
+      map.addSource('aliases', { type: 'geojson', data: aliasGeojson });
+      map.addLayer({
+        id: 'alias-labels',
+        type: 'symbol',
+        source: 'aliases',
+        layout: {
+          'text-field': ['get', 'alias'],
+          'text-size': 16,
+          'text-font': fonts,
+          'text-offset': [0, 1.0],
+          'text-anchor': 'top'
+        },
+        paint: {
+          'text-color': '#111',
+          'text-halo-color': '#fff',
+          'text-halo-width': 1.5
+        }
+      });
+
+      // 토글 연결
+      document.getElementById('toggle-alias').addEventListener('change', (e) => {
+        map.setLayoutProperty('alias-labels', 'visibility', e.target.checked ? 'visible' : 'none');
+      });
+      document.getElementById('toggle-hide-base-labels').addEventListener('change', (e) => {
+        toggleBaseLabels(e.target.checked);
+      });
+    });
+  </script>
+</body>
+</html>
